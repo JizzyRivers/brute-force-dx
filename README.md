@@ -30,6 +30,7 @@ friends need an account: link ur xbox in proteus once (white button). u dont nee
 - two real xboxes together: nobody did that yet
 - missions after the first two: nobody played em thru online yet
 - messages went back n forth between two xemus fine, game nights n real xboxes: not tested yet
+- build 4 says wats wrong when the server or the internet is gone. xemu only so far
 - squad deathmatch connects n runs in sync, but only got tested w players that dont shoot
 - the player list on **back** only ran in xemu so far
 - 2 xboxes per room for now, not 4
