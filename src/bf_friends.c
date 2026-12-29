@@ -1,4 +1,4 @@
-/* Friends, invites, what friends see, match results and achievements: the store's part (netplay's online_store.c and docs/SOCIAL.md there) in this game.
+/* Friends, messages, game nights, invites, what friends see, match results and achievements: the store's part (netplay's online_store.c and docs/SOCIAL.md there) in this game.
 The talking is done on the room's thread; everything else here runs on the game's own, with the lock held where the two meet. Nothing of it is part
 of what the consoles calculate alike */
 #include <xtl.h>
@@ -8,10 +8,15 @@ of what the consoles calculate alike */
 
 #define GAME "bruteforce"
 #define ROWS 7                              /* that fit on the page */
-#define MOST (SOCIAL_CALLS + SOCIAL_ASKS + SOCIAL_FRIENDS + MET + 1)
+#define MOST (SOCIAL_CALLS + SOCIAL_NOTES + SOCIAL_PLANS + SOCIAL_ASKS + SOCIAL_FRIENDS + MET + 1)
 #define MET 3
 #define SIGNS 38
 #define SIGNS_ROW 10
+#define TYPED 64                            /* of a message typed here: two lines */
+#define KEYS 48
+#define KEYS_ROW 12
+#define READY 6
+#define LINES 7                             /* of a message on its page */
 #define NOTES 5
 #define NOTE_MS 5000
 #define PENDING_MS (5 * 60000)
@@ -29,7 +34,7 @@ LONG __stdcall IoDeleteSymbolicLink(string *);
 #define MATCHES 0x120785EF
 #define SQUADS 0xEFB18D28
 
-enum { ROW_INVITE, ROW_ASK, ROW_FRIEND, ROW_MET, ROW_ADD };
+enum { ROW_INVITE, ROW_NOTE, ROW_PLAN, ROW_ASK, ROW_FRIEND, ROW_MET, ROW_ADD };
 typedef struct row { int kind, online, open; char name[SOCIAL_NAME], id[9], text[80]; } row;
 
 bf_socialState bf_social = { 0 };
@@ -52,6 +57,11 @@ static struct {
 static const char signs[SIGNS + 1] = "1234567890abcdefghijklmnopqrstuvwxyz-_";
 static char typed[SOCIAL_NAME] = "";
 static int sign = 0;
+static const char keys[KEYS + 1] = "1234567890-'abcdefghijklmnopqrstuvwxyz.,?!:;()+/";
+static const char *ready[READY] = { "Want to play some co-op?", "On my way!", "Give me 5 minutes", "Not now, maybe later", "Good game!", "Same time tomorrow?" };
+static char message[TYPED + 1] = "", who[SOCIAL_NAME] = "";     /* what is typed, and for whom */
+static social_note reading = { 0 };
+static int letter = 0, choice = 0, from = FRIENDS;                 /* the page a message is written from */
 
 /* ---- words ---- */
 
@@ -89,6 +99,25 @@ static void note(const char *head, const char *a, const char *b)
 	put(notes[noteCount].text, sizeof(notes[0].text), b);
 	if (!noteCount++)
 		noteSince = GetTickCount();
+}
+
+/* the store writes UTF-8, our letters are ASCII */
+static void plain(char *to, int size, const char *s)
+{
+	const unsigned char *p = (const unsigned char *)s;
+	int n = 0;
+
+	while (*p && n < size - 1) {
+		if (*p < 0x80) {
+			to[n++] = *p < 32 ? ' ' : (char)*p;
+			p++;
+			continue;
+		}
+		to[n++] = p[0] == 0xE2 && p[1] == 0x80 && (p[2] == 0x98 || p[2] == 0x99) ? '\'' : p[0] == 0xE2 && p[1] == 0x80 && (p[2] == 0x93 || p[2] == 0x94) ? '-' : '?';
+		for (p++; (*p & 0xC0) == 0x80; p++)
+			;
+	}
+	to[n] = 0;
 }
 
 void bf_note(const char *head, const char *text) { note(head, text, ""); }
@@ -159,6 +188,8 @@ void bf_socialNet(void)
 #else
 			online_store_start(GAME, version, NULL, NULL, 0, key);
 #endif
+			if (online_store_running())
+				online_social_messages(&online_store);
 			memset(key, 0, sizeof(key));
 			bf_social.state = online_store.state;
 			bf_social.tried = now;
@@ -403,6 +434,32 @@ static void events(void)
 			}
 			break;
 		}
+		case SOCIAL_EVENT_NOTE: {
+			char words[96];
+
+			if (bf_opened() == READ && reading.id == e.number)
+				break;
+			words[0] = 0;
+			if (e.was)
+				put(words, sizeof(words), "sent a voice message: see Friends");
+			else
+				plain(words, sizeof(words), e.text);
+			note(e.name, words, "");
+			break;
+		}
+		case SOCIAL_EVENT_PLAN: {
+			char title[48], words[48] = "";
+
+			plain(title, sizeof(title), e.text);
+			if (e.number) {
+				put(words, sizeof(words), "Game night in ");
+				putNumber(words, sizeof(words), e.number);
+				put(words, sizeof(words), " minutes");
+			} else
+				put(words, sizeof(words), "Game night, it starts now");
+			note(title, words, "");
+			break;
+		}
 		case SOCIAL_EVENT_ERROR: note("Friends", e.text, ""); joining.wish[0] = 0; break;
 		case SOCIAL_EVENT_DONE:
 			if (!strcmp(e.text, "ask"))
@@ -411,6 +468,8 @@ static void events(void)
 				note(e.name, "is your friend now", "");
 			else if (!strcmp(e.text, "call") && strcmp(joining.wish, e.name))
 				note(e.name, "was invited", "");
+			else if (!strcmp(e.text, "say"))
+				note(e.name, "has your message", "");
 			break;
 		}
 	}
@@ -443,6 +502,29 @@ static void list(void)
 	count = 0;
 	for (i = online_store.invites - 1; i >= 0; i--)
 		add(ROW_INVITE, online_store.calls[i].from, online_store.calls[i].id, "invites you to play", 1, 1);
+	for (i = online_store.notes - 1; i >= 0; i--) {
+		char id[9] = "";
+
+		putNumber(id, sizeof(id), online_store.note[i].id);
+		if (online_store.note[i].seconds)
+			strcpy(text, "Voice message");
+		else
+			plain(text, sizeof(text), online_store.note[i].text);
+		add(ROW_NOTE, online_store.note[i].from, id, text, 1, 0);
+	}
+	for (i = 0; i < online_store.plans; i++) {
+		char title[SOCIAL_NAME];
+
+		plain(title, sizeof(title), online_store.plan[i].title);
+		text[0] = 0;
+		if (online_store.plan[i].minutes > 0) {
+			put(text, sizeof(text), "Game night in ");
+			putNumber(text, sizeof(text), online_store.plan[i].minutes);
+			put(text, sizeof(text), " minutes");
+		} else
+			put(text, sizeof(text), "Game night, on now");
+		add(ROW_PLAN, title, "", text, 0, 0);
+	}
 	for (i = 0; i < online_store.asked; i++)
 		add(ROW_ASK, online_store.asks[i], "", "wants to be friends", 0, 0);
 	for (i = 0; i < online_store.count; i++) {
@@ -485,10 +567,199 @@ void bf_friendsOpen(void)
 	bf_open(FRIENDS);
 }
 
+/* ---- messages ---- */
+
+static void sendText(const char *text)
+{
+	int sent;
+
+	bf_lock();
+	sent = online_store_running() && online_social_say(&online_store, who, text);
+	bf_unlock();
+	if (sent) {
+		message[0] = 0;
+		bf_open(FRIENDS);
+	} else
+		note("One moment", "It could not be sent, try it again", "");
+}
+
+static void writeTo(const char *name, int page)
+{
+	if (strcmp(who, name)) {                                    /* what was typed for somebody else is not for this one */
+		message[0] = 0;
+		strcpy(who, name);
+	}
+	from = page;
+	choice = 0;
+	bf_open(WRITE);
+}
+
+static void readInput(int b)
+{
+	if (b & NO)
+		bf_open(FRIENDS);
+	else if (b & YES)
+		writeTo(reading.from, READ);
+}
+
+static void writeInput(int b)
+{
+	if (b & NO)
+		bf_open(from);
+	else if (b & (UP | DOWN))
+		choice = (choice + (b & UP ? READY : 1)) % (READY + 1);
+	else if (b & YES && !choice) {
+		letter = KEYS_ROW;
+		bf_open(TYPE);
+	} else if (b & YES)
+		sendText(ready[choice - 1]);
+}
+
+static void typeInput(int b)
+{
+	int row = letter / KEYS_ROW, column = letter % KEYS_ROW, n = strlen(message);
+	char c = 0;
+
+	if (b & NO) {
+		if (n)
+			message[n - 1] = 0;
+		else
+			bf_open(WRITE);
+		return;
+	}
+	if (b & LEFT) column = (column + KEYS_ROW - 1) % KEYS_ROW;
+	if (b & RIGHT) column = (column + 1) % KEYS_ROW;
+	if (b & UP) row = (row + KEYS / KEYS_ROW - 1) % (KEYS / KEYS_ROW);
+	if (b & DOWN) row = (row + 1) % (KEYS / KEYS_ROW);
+	letter = row * KEYS_ROW + column;
+	if (b & YES)
+		c = keys[letter];
+	else if (b & OTHER && n && message[n - 1] != ' ')
+		c = ' ';
+	if (c >= 'a' && c <= 'z' && (!n || n > 1 && message[n - 1] == ' ' && strchr(".?!", message[n - 2])))     /* a sentence begins */
+		c -= 32;
+	if (c && n < TYPED) {
+		message[n] = c;
+		message[n + 1] = 0;
+	}
+	if (b & GO && n)
+		sendText(message);
+}
+
+/* one line of the text that fits, from s; gives back where the next one begins */
+static const char *wrap(char *out, int size, const char *s, int width)
+{
+	int n = 0, space = 0;
+
+	while (s[n] && n < size - 1) {
+		out[n] = s[n];
+		out[n + 1] = 0;
+		if (bf_width(0, out) > width)
+			break;
+		if (s[n] == ' ')
+			space = n;
+		n++;
+	}
+	if (s[n] && space)
+		n = space;
+	out[n] = 0;
+	s += n;
+	while (*s == ' ')
+		s++;
+	return s;
+}
+
+static void drawLines(const char *s, int x, int y, int width, int lines, unsigned int under)
+{
+	char out[80];
+
+	for (; lines-- && *s; y += 22) {
+		const char *next = wrap(out, sizeof(out), s, width);
+
+		if (next == s)
+			break;
+		bf_draw(0, x, y, out, WHITE, under);
+		s = next;
+	}
+}
+
+static void drawRead(void)
+{
+	char text[SOCIAL_NOTE], number[12] = "";
+
+	bf_panel(110, 88, 420, 304);
+	bf_middle(1, 110, 420, 98, reading.from, WHITE, 0xFF144898);
+	if (reading.seconds) {
+		putNumber(number, sizeof(number), reading.seconds);
+		strcpy(text, "A voice message, ");
+		put(text, sizeof(text), number);
+		put(text, sizeof(text), " seconds. It plays on xboxhomebrew.store, under Players.");
+	} else
+		plain(text, sizeof(text), reading.text);
+	if (!reading.seconds && strlen(text) >= 119)                /* the store sends the first 120 letters */
+		put(text, sizeof(text), "...");
+	bf_middle(0, 110, 420, 130, "wrote to you", PALE, 0xFF134288);
+	drawLines(text, 134, 170, 372, LINES, UNDER);
+	bf_middle(0, 110, 420, 364, "A  Answer      B  Back", PALE, 0xFF0A1C40);
+}
+
+static void drawWrite(void)
+{
+	unsigned int under;
+	int i, y;
+
+	bf_panel(110, 88, 420, 304);
+	bf_middle(1, 110, 420, 98, who, WHITE, 0xFF144898);
+	bf_middle(0, 110, 420, 130, "Send a message", PALE, 0xFF134288);
+	for (i = 0; i <= READY; i++) {
+		y = 152 + i * 29;
+		under = i == choice ? 0xFFE8F6FF : 0xFF0C2450;
+		bf_box(124, y, 392, 27, under);
+		bf_draw(0, 136, y + 5, i ? ready[i - 1] : "Type your own...", i == choice ? 0xFF08183C : i ? WHITE : YELLOW, under);
+	}
+	bf_middle(0, 110, 420, 364, choice ? "A  Send      B  Back" : "A  Type      B  Back", PALE, 0xFF0A1C40);
+}
+
+static void drawType(void)
+{
+	char s[2] = { 0, 0 }, out[80];
+	const char *next = message;
+	int i, x, y, on;
+
+	bf_panel(110, 88, 420, 304);
+	bf_middle(1, 110, 420, 98, who, WHITE, 0xFF144898);
+	bf_box(126, 138, 388, 52, 0xFF3FB4F0);
+	bf_box(127, 139, 386, 50, 0xFF08183C);
+	for (i = 0, x = 136, y = 143; i < 2; i++) {
+		if (!*next && i)
+			break;
+		next = wrap(out, sizeof(out), next, 366);
+		y = 143 + i * 22;
+		bf_draw(0, 136, y, out, WHITE, 0xFF08183C);
+		x = 138 + bf_width(0, out);
+	}
+	bf_box(x, y, 2, 17, 0xFF3FB4F0);
+	for (i = 0; i < KEYS; i++) {
+		x = 126 + i % KEYS_ROW * 32 + 2;
+		y = 204 + i / KEYS_ROW * 36;
+		on = i == letter;
+		bf_box(x, y, 29, 31, on ? 0xFFE8F6FF : 0xFF0C2450);
+		s[0] = keys[i];
+		bf_middle(1, x, 29, y + 2, s, on ? 0xFF08183C : PALE, on ? 0xFFE8F6FF : 0xFF0C2450);
+	}
+	bf_middle(0, 110, 420, 364, !message[0] ? "A  Type      X  Space      B  Back" : "A  Type    X  Space    B  Delete    START  Send", PALE, 0xFF0A1C40);
+}
+
 void bf_friendsInput(int b)
 {
 	row *r = &rows[at];
 	int i;
+
+	switch (bf_opened()) {
+	case READ: readInput(b); return;
+	case WRITE: writeInput(b); return;
+	case TYPE: typeInput(b); return;
+	}
 
 	if (bf_opened() == NAME) {
 		int line = sign / SIGNS_ROW, column = sign % SIGNS_ROW, n = strlen(typed);
@@ -531,9 +802,23 @@ void bf_friendsInput(int b)
 		sure = 0;
 		return;
 	}
+	if (b & GO) {
+		if (r->kind == ROW_FRIEND)
+			writeTo(r->name, FRIENDS);
+		return;
+	}
 	bf_lock();
 	if (b & YES) {
 		switch (r->kind) {
+		case ROW_NOTE:
+			for (i = 0; i < online_store.notes; i++)
+				if (online_store.note[i].id == atoi(r->id)) {
+					reading = online_store.note[i];
+					online_social_read(&online_store, &reading);
+					bf_open(READ);
+					break;
+				}
+			break;
 		case ROW_INVITE:
 			for (i = 0; i < online_store.invites; i++)
 				if (!strcmp(online_store.calls[i].id, r->id)) {
@@ -596,6 +881,8 @@ unsigned int bf_friendsShows(void)
 
 	MIX(state); MIX(at); MIX(top); MIX(count); MIX(sure); MIX(sign); MIX(bf_room.state); MIX(more);
 	h = mixText(mixText(h, typed), user);
+	MIX(bf_opened()); MIX(letter); MIX(choice); MIX(reading.id);
+	h = mixText(mixText(h, message), who);
 	for (i = top; i < count && i < top + ROWS; i++) {
 		MIX(rows[i].kind); MIX(rows[i].online); MIX(rows[i].open);
 		h = mixText(mixText(h, rows[i].name), rows[i].text);
@@ -636,9 +923,11 @@ void bf_friendsDraw(void)
 	int i, y, on;
 	unsigned int under;
 
-	if (bf_opened() == NAME) {
-		drawName();
-		return;
+	switch (bf_opened()) {
+	case NAME: drawName(); return;
+	case READ: drawRead(); return;
+	case WRITE: drawWrite(); return;
+	case TYPE: drawType(); return;
 	}
 	bf_panel(110, 88, 420, 304);
 	bf_middle(1, 110, 420, 98, "FRIENDS", WHITE, 0xFF144898);
@@ -662,7 +951,7 @@ void bf_friendsDraw(void)
 			bf_box(124, y, 392, 27, under);
 			if (r->kind == ROW_FRIEND)
 				bf_box(131, y + 9, 9, 9, r->online ? on ? 0xFF10A040 : GREEN : on ? 0xFFA0B4C8 : 0xFF38587C);
-			bf_draw(0, 148, y + 5, r->name, on ? 0xFF08183C : r->kind == ROW_INVITE || r->kind == ROW_ASK ? YELLOW : WHITE, under);
+			bf_draw(0, 148, y + 5, r->name, on ? 0xFF08183C : r->kind <= ROW_ASK ? YELLOW : WHITE, under);
 			strcpy(head, r->text);
 			for (y = strlen(head); y > 1 && bf_width(0, head) > 356 - bf_width(0, r->name) - 14; )
 				head[--y] = 0;
@@ -680,9 +969,13 @@ void bf_friendsDraw(void)
 			help = "A  Join      X  No      B  Back";
 		else if (r->kind == ROW_ASK)
 			help = "A  Yes      X  No      B  Back";
+		else if (r->kind == ROW_NOTE)
+			help = "A  Read      B  Back";
 		else if (r->kind == ROW_FRIEND)
-			help = r->online == SOCIAL_HERE && bf_room.state == BF_WAITING && bf_room.hosting ? "A  Invite      X  Remove      B  Back"
-				: r->online == SOCIAL_HERE && r->open ? "A  Join      X  Remove      B  Back" : "X  Remove      B  Back";
+			help = r->online == SOCIAL_HERE && bf_room.state == BF_WAITING && bf_room.hosting ? "A  Invite    START  Message    X  Remove    B  Back"
+				: r->online == SOCIAL_HERE && r->open ? "A  Join    START  Message    X  Remove    B  Back" : "START  Message      X  Remove      B  Back";
+		else if (r->kind == ROW_PLAN)
+			help = "B  Back";
 		else
 			help = "A  Add      B  Back";
 	}

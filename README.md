@@ -9,6 +9,7 @@ brute force, the og xbox one, w **online play**. campaign co-op n deathmatch ove
 - **deathmatch n squad deathmatch** the same way
 - **scores** after every mission: kills, headshots, objectives. shoot ur buddy n it costs u
 - **friends**: see whos on, invite em, they join without typin a code. ur records n achievements go on [xboxhomebrew.store](https://xboxhomebrew.store)
+- **messages**: write to a friend right in the menus, type it urself or pick a ready one. game nights from the site show up in there too
 - hold **back** while playin to see whos on, kills n the ping
 - the regular system link still works, both boxes need dx tho
 - **says so when theres a new build**. press Y, proteus gets it n starts the game again
@@ -28,6 +29,7 @@ friends need an account: link ur xbox in proteus once (white button). u dont nee
 - **one time the connection dropped at the end of mission 1** n nobody found out why. every run after that was clean. happens to u? open an issue n say wat u were doin
 - two real xboxes together: nobody did that yet
 - missions after the first two: nobody played em thru online yet
+- messages went back n forth between two xemus fine, game nights n real xboxes: not tested yet
 - squad deathmatch connects n runs in sync, but only got tested w players that dont shoot
 - the player list on **back** only ran in xemu so far
 - 2 xboxes per room for now, not 4
