@@ -8,11 +8,12 @@ enum { BF_NONE, BF_HOST, BF_JOIN, BF_LEAVE };
 
 enum { BF_ALONE, BF_LINK, BF_ONLINE };                                              /* bf_mode */
 
+#define BF_LOST 2001                        /* the server went away while the room was open */
 typedef struct bf_roomState
 {
 	volatile int wanted;                    /* BF_HOST.. : taken by the thread, then 0 */
 	volatile int state;                     /* BF_OFF.. */
-	volatile int error;                     /* np_error; 1000 + an online_net state; 2000 no memory */
+	volatile int error;                     /* np_error; 1000 + an online_net state; 2000 no memory; BF_LOST */
 	int hosting, slot;
 	char code[NP_CODE_SIZE + 1];            /* of this room */
 	char typed[NP_CODE_SIZE + 1];           /* the one to join */

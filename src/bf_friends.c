@@ -41,7 +41,7 @@ bf_socialState bf_social = { 0 };
 static char key[161] = "";                  /* link.txt's text, between reading it and using it */
 static char version[12] = "";
 static row rows[MOST];
-static int count = 0, at = 0, moved = 0, top = 0, state = 0, more = 0, sure = 0;
+static int count = 0, at = 0, moved = 0, top = 0, state = 0, down = 0, more = 0, sure = 0;
 static char user[64] = "";
 static char met[MET][SOCIAL_NAME] = { "" };
 static struct { char head[48], text[96]; } notes[NOTES];
@@ -793,7 +793,7 @@ void bf_friendsInput(int b)
 		bf_open(CLOSED);
 		return;
 	}
-	if (state != SOCIAL_ON || !count)
+	if (state != SOCIAL_ON || down || !count)
 		return;
 	if (b & UP) at = (at + count - 1) % count;
 	if (b & DOWN) at = (at + 1) % count;
@@ -879,7 +879,7 @@ unsigned int bf_friendsShows(void)
 	unsigned int h = 2166136261u;
 	int i;
 
-	MIX(state); MIX(at); MIX(top); MIX(count); MIX(sure); MIX(sign); MIX(bf_room.state); MIX(more);
+	MIX(state); MIX(down); MIX(at); MIX(top); MIX(count); MIX(sure); MIX(sign); MIX(bf_room.state); MIX(more);
 	h = mixText(mixText(h, typed), user);
 	MIX(bf_opened()); MIX(letter); MIX(choice); MIX(reading.id);
 	h = mixText(mixText(h, message), who);
@@ -936,7 +936,10 @@ void bf_friendsDraw(void)
 			bf_draw(0, 134, 170 + i * 28, notLinked[i], i ? WHITE : PALE, UNDER);
 	} else if (state == SOCIAL_REFUSED)
 		bf_middle(0, 110, 420, 220, "This version is too old for the store", RED, UNDER);
-	else if (state != SOCIAL_ON)
+	else if (down) {
+		bf_middle(0, 110, 420, 206, "The store does not answer right now.", RED, UNDER);
+		bf_middle(0, 110, 420, 234, "It keeps trying", PALE, UNDER);
+	} else if (state != SOCIAL_ON)
 		bf_middle(1, 110, 420, 214, "Connecting...", WHITE, UNDER);
 	else {
 		head[0] = 0;
@@ -1075,6 +1078,13 @@ void bf_socialStep(void)
 	if (bf_room.state == BF_TOGETHER)
 		strcpy(bf_social.code, bf_room.hosting ? bf_room.code : bf_room.typed);
 	state = bf_social.state;
+	{                                                           /* no answer from the store: its failures, or no address for it at all */
+		static DWORD since = 0;
+
+		if (state != SOCIAL_CONNECTING || !since)
+			since = GetTickCount();
+		down = online_store.failures > 2 || state == SOCIAL_CONNECTING && GetTickCount() - since > 20000;
+	}
 	if (online_store_running()) {
 		where();
 		calls();

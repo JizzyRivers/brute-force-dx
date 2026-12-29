@@ -503,7 +503,9 @@ static const char *trouble(void)
 	case NP_ERROR_BUSY: return "The server is busy. Try again in a minute.";
 	case 1000 + ONLINE_NET_NO_CABLE: return "No network cable.";
 	case 1000 + ONLINE_NET_NO_ADDRESS: return "Your router did not give an address.";
-	case 1000 + ONLINE_NET_NO_NAME: case NP_ERROR_NO_SERVER: return "The server does not answer. Is the console online?";
+	case 1000 + ONLINE_NET_NO_NAME: return bf_server.own ? "Your own server was not found. Check its address." : "This Xbox has no internet.";
+	case NP_ERROR_NO_SERVER: return bf_server.own ? "Your own server does not answer. Is it on?" : "The server is down. Try again later.";
+	case BF_LOST: return bf_server.own ? "Your own server went away. Is it on?" : "The server went down. Try again later.";
 	case 2000: return "Not enough memory.";
 	}
 	return "Could not connect.";

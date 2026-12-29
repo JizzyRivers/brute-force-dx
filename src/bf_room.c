@@ -191,7 +191,7 @@ static void step(void)
 		case NP_EVENT_FAILED:
 			if (event.error == NP_ERROR_GONE && bf_room.state == BF_TOGETHER)       /* those here already carry on */
 				break;
-			end(BF_FAILED, event.error);
+			end(BF_FAILED, event.error == NP_ERROR_GONE && bf_room.state == BF_WAITING ? BF_LOST : event.error);
 			return;
 		}
 	}
