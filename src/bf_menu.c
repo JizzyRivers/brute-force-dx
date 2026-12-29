@@ -204,7 +204,12 @@ const unsigned short *__cdecl bf_text(unsigned int name, const unsigned short *g
 			: "Play with a friend over the Internet, 2 Xbox consoles. You type in the room code that your friend got.");
 		p = add(p, "\n\nServer: ");
 		p = add(p, bf_server.own ? bf_server.address : "xboxhomebrew.store");
-		add(p, "\nPress X to change it.");
+		p = add(p, "\nPress X to change it.");
+		if (bf_updateNew[0]) {
+			p = add(p, "\n\nBuild ");
+			p = add(p, bf_updateNew);
+			add(p, " is out. Press Y to get it.");
+		}
 	} else if (building && (name == building->hostText || name == building->joinText)) {
 		while (*game && p < words + 160)
 			*p++ = *game++;

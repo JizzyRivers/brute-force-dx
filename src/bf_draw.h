@@ -2,7 +2,7 @@
 #ifndef BF_DRAW_H
 #define BF_DRAW_H
 enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, YES = 16, NO = 32, GO = 64, OTHER = 128 };
-enum { CLOSED, CODE, SERVER, ADDRESS, FRIENDS, NAME };     /* what is open: a room code, which server, the address of an own one; friends, somebody's name */
+enum { CLOSED, CODE, SERVER, ADDRESS, FRIENDS, NAME, UPDATE };     /* what is open: a room code, which server, the address of an own one; friends, somebody's name; a newer build */
 #define WHITE 0xFFFFFFFF
 #define PALE 0xFFA8D8F8
 #define YELLOW 0xFFFFD860

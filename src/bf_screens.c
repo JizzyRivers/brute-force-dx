@@ -28,6 +28,7 @@ static struct {
 	int shownSince, wasTogether, idleSince;
 	int other, otherHeld;                   /* X was pressed; is still down */
 	int moreHeld, moreKept;                 /* Y is down; and not for the game */
+	int news;                               /* Y was pressed for the newer build */
 	int push, pushing;                      /* a button pressed for the game, for so many reads; then as many without */
 	int own, sign, length, wrong;           /* the server screens */
 	char address[BF_SERVER];
@@ -198,6 +199,8 @@ DWORD __stdcall bf_XInputGetState(HANDLE pad, XINPUT_STATE *state)
 			bf_score.page = 0;
 		screen.moreKept = 1;
 	}
+	if (i && !screen.moreHeld && !screen.open && !screen.quiet && !bf_score.page && bf_updateNew[0] && !gameState() && bf_menuOpen())
+		screen.news = screen.moreKept = 1;
 	if (!i)
 		screen.moreKept = 0;
 	else if (screen.moreKept)
@@ -354,6 +357,7 @@ void bf_screensStep(void)
 	}
 	bf_scoreStep();
 	bf_socialStep();
+	bf_updateStep();
 	if (screen.other) {
 		screen.other = 0;
 		if (!screen.open && !screen.quiet && !game && bf_menuOpen()) {
@@ -361,6 +365,11 @@ void bf_screensStep(void)
 			openScreen(SERVER);
 		} else if (!screen.open && !screen.quiet && online && (game == 1 || game == 2) && bf_room.hosting && bf_room.state == BF_WAITING)
 			bf_friendsOpen();
+	}
+	if (screen.news) {
+		screen.news = 0;
+		if (!screen.open && !screen.quiet && !game && bf_menuOpen())
+			bf_updateOpen();
 	}
 	if (screen.open >= FRIENDS && (game > 2 || game && bf_room.state == BF_TOGETHER))       /* the friend is there, the game goes on */
 		close();
@@ -413,6 +422,8 @@ void bf_screensStep(void)
 		screen.held = now;
 		if (fresh && screen.open == CODE)
 			type(fresh);
+		else if (fresh && screen.open == UPDATE)
+			bf_updateInput(fresh);
 		else if (fresh && screen.open >= FRIENDS)
 			bf_friendsInput(fresh);
 		else if (fresh && screen.open == SERVER)
@@ -795,6 +806,7 @@ static unsigned int shows(void)
 	}
 	MIX(screen.open); MIX(bf_room.state); MIX(bf_room.error); MIX(bf_room.wanted);
 	MIX(bf_social.state);
+	if (screen.open == UPDATE) { MIX(bf_updateShows()); return h | 1; }
 	if (screen.open >= FRIENDS)
 		return (h ^ bf_friendsShows()) | 1;
 	if (screen.open > CODE) {
@@ -896,6 +908,8 @@ void __cdecl bf_picture(void)
 			drawCode();
 		else if (screen.open == SERVER)
 			drawServer();
+		else if (screen.open == UPDATE)
+			bf_updateDraw();
 		else if (screen.open >= FRIENDS)
 			bf_friendsDraw();
 		else if (screen.open)

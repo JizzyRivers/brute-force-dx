@@ -91,6 +91,8 @@ static void note(const char *head, const char *a, const char *b)
 		noteSince = GetTickCount();
 }
 
+void bf_note(const char *head, const char *text) { note(head, text, ""); }
+
 /* ---- the room's thread ---- */
 
 /* before it takes the lock: the disk may have to start turning. Proteus wrote the file on E:, which a game does not have by itself */

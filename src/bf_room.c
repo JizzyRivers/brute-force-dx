@@ -121,6 +121,7 @@ static void step(void)
 
 	bf_room.polls++;
 	bf_socialNet();
+	bf_updateNet();
 	/* the console's network chip serves either the room or System Link */
 	if (bf_mode == BF_LINK) {
 		if (!bf_linked) {

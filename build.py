@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); C = json.load(open(os.path.jo
 XBE_SHA = "b6ea5d4dd6500ae86c3f5e3e4618bc9b1e3facddcb483170dfee7a787087c721"
 BASE, NEW_VA, SECTION, SECTOR = 0x10000, 0x4D0000, b"BFDX", 2048
 FLAGS = ["/nologo", "/c", "/O2", "/G6", "/arch:SSE", "/Gy", "/GF", "/MT", "/W3", "/D_XBOX", "/DNDEBUG", "/DNP_MAX_PEERS=1", "/we4013"]
-SOURCES = [("src/bf_net.c", []), ("src/bf_room.c", []), ("src/bf_screens.c", []), ("src/bf_menu.c", []), ("src/bf_score.c", []), ("src/bf_friends.c", []), ("src/bf_sdk.c", []), ("netplay/game/online_net.c", []), ("netplay/game/online_store.c", []), ("netplay/game/online_netplay.cpp", ["/TP"])]
+SOURCES = [("src/bf_net.c", []), ("src/bf_room.c", []), ("src/bf_screens.c", []), ("src/bf_menu.c", []), ("src/bf_score.c", []), ("src/bf_friends.c", []), ("src/bf_update.c", []), ("src/online_latest.c", []), ("src/bf_sdk.c", []), ("netplay/game/online_net.c", []), ("netplay/game/online_store.c", []), ("netplay/game/online_netplay.cpp", ["/TP"])]
 LIBS = ["xnet.lib", "xapilib.lib", "libcmt.lib"]
 GAME = {"_GetLastError@0": 0x2F5017, "_SetLastError@4": 0x2F503F, "__tls_index": 0x412670}         # the game's own, for each thread
 GAME_CreateThread = 0x2F4D98                                                                       # used by address in bf_room.c

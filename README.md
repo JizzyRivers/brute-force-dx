@@ -11,6 +11,7 @@ brute force, the og xbox one, w **online play**. campaign co-op n deathmatch ove
 - **friends**: see whos on, invite em, they join without typin a code. ur records n achievements go on [xboxhomebrew.store](https://xboxhomebrew.store)
 - hold **back** while playin to see whos on, kills n the ping
 - the regular system link still works, both boxes need dx tho
+- **says so when theres a new build**. press Y, proteus gets it n starts the game again
 
 ## just wanna play
 
