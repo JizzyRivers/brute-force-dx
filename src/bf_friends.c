@@ -20,6 +20,7 @@ of what the consoles calculate alike */
 #define NOTES 5
 #define NOTE_MS 5000
 #define PENDING_MS (5 * 60000)
+#define FACES (ROWS + 5)                    /* pictures that are kept */
 
 typedef struct string { unsigned short length, room; char *text; } string;
 LONG __stdcall IoCreateSymbolicLink(string *, string *);
@@ -35,7 +36,7 @@ LONG __stdcall IoDeleteSymbolicLink(string *);
 #define SQUADS 0xEFB18D28
 
 enum { ROW_INVITE, ROW_NOTE, ROW_PLAN, ROW_ASK, ROW_FRIEND, ROW_MET, ROW_ADD };
-typedef struct row { int kind, online, open; char name[SOCIAL_NAME], id[9], text[80]; } row;
+typedef struct row { int kind, online, open, face; unsigned int color; char name[SOCIAL_NAME], id[9], text[80]; } row;
 
 bf_socialState bf_social = { 0 };
 static char key[161] = "";                  /* link.txt's text, between reading it and using it */
@@ -43,10 +44,13 @@ static char version[12] = "";
 static row rows[MOST];
 static int count = 0, at = 0, moved = 0, top = 0, state = 0, down = 0, more = 0, sure = 0;
 static char user[64] = "";
+static social_face faces[FACES] = { 0 };
+static struct { int face; unsigned int color; char title[32]; } own = { 0 };    /* what this player wears */
 static char met[MET][SOCIAL_NAME] = { "" };
 static struct { char head[48], text[96]; } notes[NOTES];
 static int noteCount = 0;
 static int noteSince = 0;
+static int noteFace = 0;                    /* of the one that is shown: 1 it is somebody's who has a picture, 2 and it is here */
 static struct {
 	int on, since, pressed, stable;         /* a code is there; when; its Join Online was pressed */
 	int kind;                               /* 0 campaign, 1 deathmatch, 2 squad deathmatch */
@@ -188,8 +192,10 @@ void bf_socialNet(void)
 #else
 			online_store_start(GAME, version, NULL, NULL, 0, key);
 #endif
-			if (online_store_running())
+			if (online_store_running()) {
 				online_social_messages(&online_store);
+				online_social_faces(&online_store, faces, FACES);
+			}
 			memset(key, 0, sizeof(key));
 			bf_social.state = online_store.state;
 			bf_social.tried = now;
@@ -493,6 +499,39 @@ static void add(int kind, const char *name, const char *id, const char *text, in
 	r->open = open;
 }
 
+/* with the lock held. Whether the picture of this name can be drawn, or 0; it is fetched when it is not here yet */
+static int wears(const char *name, unsigned int *color)
+{
+	const social_look *look = online_social_look_of(&online_store, name);
+
+	*color = look ? look->color : 0;
+	return online_social_face_of(&online_store, look, GetTickCount()) != NULL;
+}
+
+/* somebody's picture, or the first letter of the name */
+static void drawFace(const char *name, int x, int y, int size)
+{
+	static const unsigned int colours[8] = { 0xFF7A2E2E, 0xFF7A562A, 0xFF5E6E24, 0xFF2C6E3A, 0xFF246C6C, 0xFF2C4C86, 0xFF56388A, 0xFF7C2E68 };
+	const unsigned char *data;
+	const char *p;
+	char s[2] = { 0, 0 };
+	unsigned int h = 0;
+
+	bf_lock();
+	data = online_social_face_of(&online_store, online_social_look_of(&online_store, name), GetTickCount());
+	if (data)
+		bf_face(data, x, y, size);
+	bf_unlock();
+	if (data)
+		return;
+	for (p = name; *p; p++)
+		h = h * 31 + (unsigned char)*p;
+	h = colours[(h ^ h >> 5) & 7];
+	bf_box(x, y, size, size, h);
+	s[0] = name[0] >= 'a' && name[0] <= 'z' ? (char)(name[0] - 32) : name[0];
+	bf_middle(size > 30, x, size, y + (size > 30 ? (size - 24) / 2 : (size - 17) / 2), s, WHITE, h);
+}
+
 static void list(void)
 {
 	row old = rows[at];
@@ -533,8 +572,13 @@ static void list(void)
 		text[0] = 0;
 		if (f->online == SOCIAL_ELSEWHERE)
 			put(text, sizeof(text), f->game);
-		else
-			put(text, sizeof(text), !f->online ? "Not playing" : f->text[0] ? f->text : "Here");
+		else if (f->online)
+			put(text, sizeof(text), f->text[0] ? f->text : "Here");
+		else {
+			const social_look *look = online_social_look_of(&online_store, f->name);
+
+			put(text, sizeof(text), look && look->title[0] ? look->title : "Not playing");
+		}
 		add(ROW_FRIEND, f->name, "", text, f->online, f->open);
 	}
 	for (i = 0; i < MET; i++) {
@@ -557,6 +601,15 @@ static void list(void)
 	if (top < at - ROWS + 1) top = at - ROWS + 1;
 	more = online_store.more;
 	strcpy(user, online_store.user);
+	for (i = top; i < count && i < top + ROWS; i++)
+		if (rows[i].kind != ROW_PLAN && rows[i].kind != ROW_ADD)
+			rows[i].face = wears(rows[i].name, &rows[i].color);
+	own.face = wears(user, &own.color);
+	{
+		const social_look *look = online_social_look_of(&online_store, user);
+
+		strcpy(own.title, look ? look->title : "");
+	}
 }
 
 void bf_friendsOpen(void)
@@ -689,6 +742,7 @@ static void drawRead(void)
 
 	bf_panel(110, 88, 420, 304);
 	bf_middle(1, 110, 420, 98, reading.from, WHITE, 0xFF144898);
+	drawFace(reading.from, 122, 98, 48);
 	if (reading.seconds) {
 		putNumber(number, sizeof(number), reading.seconds);
 		strcpy(text, "A voice message, ");
@@ -710,6 +764,7 @@ static void drawWrite(void)
 
 	bf_panel(110, 88, 420, 304);
 	bf_middle(1, 110, 420, 98, who, WHITE, 0xFF144898);
+	drawFace(who, 124, 98, 48);
 	bf_middle(0, 110, 420, 130, "Send a message", PALE, 0xFF134288);
 	for (i = 0; i <= READY; i++) {
 		y = 152 + i * 29;
@@ -883,8 +938,10 @@ unsigned int bf_friendsShows(void)
 	h = mixText(mixText(h, typed), user);
 	MIX(bf_opened()); MIX(letter); MIX(choice); MIX(reading.id);
 	h = mixText(mixText(h, message), who);
+	MIX(own.face); MIX(own.color);
+	h = mixText(h, own.title);
 	for (i = top; i < count && i < top + ROWS; i++) {
-		MIX(rows[i].kind); MIX(rows[i].online); MIX(rows[i].open);
+		MIX(rows[i].kind); MIX(rows[i].online); MIX(rows[i].open); MIX(rows[i].face); MIX(rows[i].color);
 		h = mixText(mixText(h, rows[i].name), rows[i].text);
 	}
 	return h;
@@ -942,21 +999,35 @@ void bf_friendsDraw(void)
 	} else if (state != SOCIAL_ON)
 		bf_middle(1, 110, 420, 214, "Connecting...", WHITE, UNDER);
 	else {
+		drawFace(user, 124, 98, 48);
 		head[0] = 0;
-		put(head, sizeof(head), "You are ");
-		put(head, sizeof(head), user);
-		bf_middle(0, 110, 420, 128, head, PALE, 0xFF134288);
+		if (own.title[0]) {
+			put(head, sizeof(head), ", ");
+			put(head, sizeof(head), own.title);
+		}
+		y = 110 + (420 - bf_width(0, "You are ") - bf_width(0, user) - bf_width(0, head)) / 2;
+		bf_draw(0, y, 128, "You are ", PALE, 0xFF134288);
+		y += bf_width(0, "You are ");
+		bf_draw(0, y, 128, user, own.color ? own.color : PALE, 0xFF134288);
+		bf_draw(0, y + bf_width(0, user), 128, head, PALE, 0xFF134288);
 		for (i = top; i < count && i < top + ROWS; i++) {
 			r = &rows[i];
 			y = 152 + (i - top) * 29;
 			on = i == at;
 			under = on ? 0xFFE8F6FF : 0xFF0C2450;
 			bf_box(124, y, 392, 27, under);
-			if (r->kind == ROW_FRIEND)
-				bf_box(131, y + 9, 9, 9, r->online ? on ? 0xFF10A040 : GREEN : on ? 0xFFA0B4C8 : 0xFF38587C);
-			bf_draw(0, 148, y + 5, r->name, on ? 0xFF08183C : r->kind <= ROW_ASK ? YELLOW : WHITE, under);
+			if (r->kind == ROW_ADD || r->kind == ROW_PLAN) {
+				bf_box(125, y + 1, 25, 25, 0xFF1C4C88);
+				bf_middle(0, 125, 25, y + 5, r->kind == ROW_ADD ? "+" : "!", r->kind == ROW_ADD ? WHITE : YELLOW, 0xFF1C4C88);
+			} else
+				drawFace(r->name, 125, y + 1, 25);
+			if (r->kind == ROW_FRIEND) {
+				bf_box(142, y + 18, 9, 9, under);
+				bf_box(143, y + 19, 7, 7, r->online ? on ? 0xFF10A040 : GREEN : on ? 0xFFA0B4C8 : 0xFF38587C);
+			}
+			bf_draw(0, 158, y + 5, r->name, on ? 0xFF08183C : r->kind <= ROW_ASK ? YELLOW : r->color ? r->color : WHITE, under);
 			strcpy(head, r->text);
-			for (y = strlen(head); y > 1 && bf_width(0, head) > 356 - bf_width(0, r->name) - 14; )
+			for (y = strlen(head); y > 1 && bf_width(0, head) > 346 - bf_width(0, r->name) - 14; )
 				head[--y] = 0;
 			y = 152 + (i - top) * 29;
 			bf_draw(0, 508 - bf_width(0, head), y + 5, head, on ? 0xFF2A5890 : r->open ? GREEN : PALE, under);
@@ -987,19 +1058,21 @@ void bf_friendsDraw(void)
 
 /* ---- a word over everything, for some seconds ---- */
 
-int bf_noteShows(void) { return noteCount ? noteSince | 1 : 0; }
+int bf_noteShows(void) { return noteCount ? (noteSince | 1) ^ noteFace << 29 : 0; }
 
 void bf_noteDraw(int x, int y)
 {
 	char text[96];
-	int n;
+	int n, left = noteFace ? 52 : 14;
 
 	bf_panel(x, y, BF_NOTE_W, BF_NOTE_H);
-	bf_draw(0, x + 14, y + 5, notes[0].head, YELLOW, 0xFF144898);
+	if (noteFace)
+		drawFace(notes[0].head, x + 6, y + 6, BF_NOTE_H - 12);
+	bf_draw(0, x + left, y + 5, notes[0].head, YELLOW, 0xFF144898);
 	strcpy(text, notes[0].text);
-	for (n = strlen(text); n > 1 && bf_width(0, text) > BF_NOTE_W - 28; )
+	for (n = strlen(text); n > 1 && bf_width(0, text) > BF_NOTE_W - 14 - left; )
 		text[--n] = 0;
-	bf_draw(0, x + 14, y + 25, text, WHITE, UNDER);
+	bf_draw(0, x + left, y + 25, text, WHITE, UNDER);
 }
 
 /* ---- a match is over ---- */
@@ -1094,7 +1167,15 @@ void bf_socialStep(void)
 			online_social_soon(&online_store, now + 4000);
 		} else if (joining.wish[0] || bf_room.state == BF_WAITING)
 			online_social_soon(&online_store, now + 5000);
-	}
+		noteFace = 0;
+		if (noteCount) {
+			const social_look *look = online_social_look_of(&online_store, notes[0].head);
+
+			if (look && look->pictured)
+				noteFace = online_social_face_of(&online_store, look, now) ? 2 : 1;
+		}
+	} else
+		noteFace = 0;
 	bf_unlock();
 	lead();
 }

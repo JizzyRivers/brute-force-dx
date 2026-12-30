@@ -13,6 +13,7 @@ void bf_box(int x, int y, int w, int h, unsigned int colour);
 void bf_panel(int x, int y, int w, int h);
 int bf_width(int large, const char *s);
 void bf_draw(int large, int x, int y, const char *s, unsigned int colour, unsigned int under);
+void bf_face(const unsigned char *data, int x, int y, int size);       /* a picture of the store's, up to 64 wide */
 void bf_middle(int large, int x, int w, int y, const char *s, unsigned int colour, unsigned int under);
 void bf_open(int which);                    /* CLOSED closes it */
 int bf_opened(void);

@@ -515,6 +515,7 @@ void bf_box(int x, int y, int w, int h, unsigned int colour) { box(x, y, w, h, c
 void bf_panel(int x, int y, int w, int h) { panel(x, y, w, h); }
 int bf_width(int large, const char *s) { return width(large ? &bf_large : &bf_small, s); }
 void bf_draw(int large, int x, int y, const char *s, unsigned int colour, unsigned int under) { draw(large ? &bf_large : &bf_small, x, y, s, colour, under); }
+void bf_face(const unsigned char *data, int x, int y, int size) { online_social_face_draw(data, picture + y * pitch + x, pitch, size); }
 void bf_middle(int large, int x, int w, int y, const char *s, unsigned int colour, unsigned int under) { middle(large ? &bf_large : &bf_small, x, w, y, s, colour, under); }
 
 static int points(int slot) { return bf_scorePoints(&bf_score.rows[slot]); }
