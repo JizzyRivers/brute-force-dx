@@ -499,13 +499,13 @@ static void add(int kind, const char *name, const char *id, const char *text, in
 	r->open = open;
 }
 
-/* with the lock held. Whether the picture of this name can be drawn, or 0; it is fetched when it is not here yet */
+/* with the lock held. The picture of this name: 0 there is none, 1 it is on its way, 2 it can be drawn */
 static int wears(const char *name, unsigned int *color)
 {
 	const social_look *look = online_social_look_of(&online_store, name);
 
 	*color = look ? look->color : 0;
-	return online_social_face_of(&online_store, look, GetTickCount()) != NULL;
+	return !look || !look->pictured ? 0 : online_social_face_of(&online_store, look, GetTickCount()) ? 2 : 1;
 }
 
 /* somebody's picture, or the first letter of the name */
@@ -541,7 +541,7 @@ static void list(void)
 	count = 0;
 	for (i = online_store.invites - 1; i >= 0; i--)
 		add(ROW_INVITE, online_store.calls[i].from, online_store.calls[i].id, "invites you to play", 1, 1);
-	for (i = online_store.notes - 1; i >= 0; i--) {
+	for (i = 0; i < online_store.notes; i++) {
 		char id[9] = "";
 
 		putNumber(id, sizeof(id), online_store.note[i].id);
@@ -605,6 +605,20 @@ static void list(void)
 		if (rows[i].kind != ROW_PLAN && rows[i].kind != ROW_ADD)
 			rows[i].face = wears(rows[i].name, &rows[i].color);
 	own.face = wears(user, &own.color);
+	{                                                           /* they come one after the other: the page is drawn again once, when all are here */
+		static int since = 0;
+		int now = GetTickCount(), coming = own.face == 1;
+
+		for (i = top; i < count && i < top + ROWS; i++)
+			coming |= rows[i].face == 1;
+		if (!coming)
+			since = 0;
+		else if (!since)
+			since = now | 1;
+		if (coming && now - since < 1500)
+			for (own.face = 0, i = top; i < count && i < top + ROWS; i++)
+				rows[i].face = 0;
+	}
 	{
 		const social_look *look = online_social_look_of(&online_store, user);
 
@@ -866,13 +880,13 @@ void bf_friendsInput(int b)
 	if (b & YES) {
 		switch (r->kind) {
 		case ROW_NOTE:
-			for (i = 0; i < online_store.notes; i++)
-				if (online_store.note[i].id == atoi(r->id)) {
+			for (i = 0, reading.id = 0; i < online_store.notes; i++)    /* the oldest of theirs first: what is before a read one counts as read */
+				if (!strcmp(online_store.note[i].from, r->name) && (!reading.id || online_store.note[i].id < reading.id))
 					reading = online_store.note[i];
-					online_social_read(&online_store, &reading);
-					bf_open(READ);
-					break;
-				}
+			if (reading.id) {
+				online_social_read(&online_store, &reading);
+				bf_open(READ);
+			}
 			break;
 		case ROW_INVITE:
 			for (i = 0; i < online_store.invites; i++)
