@@ -80,7 +80,9 @@ int bf_noteShows(void);
 void bf_noteDraw(int x, int y);
 void bf_note(const char *head, const char *text);
 /* bf_update.c */
-#define BF_VERSION "4"                      /* version in recomp.ini, and the tag of the release: build-4 */
+#ifndef BF_VERSION
+#define BF_VERSION "5"                      /* version in recomp.ini, and the tag of the release: build-5 */
+#endif
 extern char bf_updateNew[];                 /* the version that is out, "" when this is the newest one or nobody knows */
 void bf_updateNet(void);                    /* the room's thread, with the lock held */
 void bf_updateStep(void);                   /* the game's thread, once a frame */
@@ -88,6 +90,11 @@ void bf_updateOpen(void);
 void bf_updateInput(int b);
 void bf_updateDraw(void);
 unsigned int bf_updateShows(void);
+#define BF_BLADE_X 314                      /* where its edge is furthest to the left */
+#define BF_BLADE_W (640 - BF_BLADE_X)
+#define BF_BLADE_BEND 26
+int bf_bladeOut(void);
+int bf_bladeBend(int y);
 /* bf_score.c */
 #define BF_PLAYERS 8
 #define BF_PER_KILL 100

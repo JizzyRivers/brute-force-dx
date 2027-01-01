@@ -775,7 +775,7 @@ typedef struct sheet {
 	unsigned int drawn;                     /* what it shows, in short */
 	int hidden;                             /* frames without it */
 } sheet;
-static sheet canvas = { 0 }, slip = { 0 };  /* our box; the word over everything */
+static sheet canvas = { 0 }, slip = { 0 }, side = { 0 };     /* our box; the word over everything; the blade */
 
 static void rest(sheet *s)
 {
@@ -809,7 +809,6 @@ static unsigned int shows(void)
 	}
 	MIX(screen.open); MIX(bf_room.state); MIX(bf_room.error); MIX(bf_room.wanted);
 	MIX(bf_social.state);
-	if (screen.open == UPDATE) { MIX(bf_updateShows()); return h | 1; }
 	if (screen.open >= FRIENDS)
 		return (h ^ bf_friendsShows()) | 1;
 	if (screen.open > CODE) {
@@ -824,7 +823,7 @@ static unsigned int shows(void)
 	return h | 1;
 }
 
-static void copy(const sheet *from, D3DSurface *to, int x, int y, int w, int h)
+static void copyPart(const sheet *from, int line, int fx, int fy, D3DSurface *to, int x, int y, int w, int h)
 {
 	DWORD **device = gameDevice, *p = device[0];
 	int k = ((int)from->memory + 63 & ~63) & 0x03FFFFFF;
@@ -836,12 +835,45 @@ static void copy(const sheet *from, D3DSurface *to, int x, int y, int w, int h)
 	p[2] = to->Data;
 	p[3] = 0x00086300;                                  /* 32 bits a point, bytes a line of both */
 	p[4] = 10;
-	p[5] = ((to->Size >> 24) + 1) * 64 << 16 | LINE * 4;
+	p[5] = ((to->Size >> 24) + 1) * 64 << 16 | line * 4;
 	p[6] = 0x000C4300;                                  /* corners and size: go */
-	p[7] = 0;
+	p[7] = fy << 16 | fx;
 	p[8] = y << 16 | x;
 	p[9] = h << 16 | w;
 	device[0] = p + 10;
+}
+
+static void copy(const sheet *from, D3DSurface *to, int x, int y, int w, int h) { copyPart(from, LINE, 0, 0, to, x, y, w, h); }
+
+/* the newer build, from the right. It is drawn once; the chip moves it, a piece for every few lines whose edge is at the same place */
+#define SIDE_LINE 336
+static void bladeShow(D3DSurface *s)
+{
+	int out = bf_bladeOut(), y, n, edge, high = min(480, (int)(s->Size >> 12 & 0xFFF) + 1);
+
+	if (out >= BF_BLADE_W) {
+		rest(&side);
+		return;
+	}
+	if (!ready(&side, SIDE_LINE * 480 / LINE)) {
+		if (screen.open == UPDATE)                      /* no memory: nobody is to answer what cannot be seen */
+			close();
+		return;
+	}
+	if (side.drawn != bf_updateShows() + 1) {
+		side.drawn = bf_updateShows() + 1;
+		pitch = SIDE_LINE;
+		picture = (unsigned int *)((int)side.memory + 63 & ~63) - BF_BLADE_X;
+		bf_updateDraw();
+		__asm wbinvd
+	}
+	for (y = 0; y < high; y += n) {
+		edge = bf_bladeBend(y);
+		for (n = 1; y + n < high && bf_bladeBend(y + n) == edge; n++)
+			;
+		if (out + edge < BF_BLADE_W)
+			copyPart(&side, SIDE_LINE, edge, y, s, BF_BLADE_X + out + edge, y, BF_BLADE_W - out - edge, n);
+	}
 }
 
 /* just before the flip */
@@ -855,8 +887,10 @@ void __cdecl bf_picture(void)
 	if (!s || (s->Size & 0xFFF) + 1 != WIDTH || (s->Format >> 8 & 0xFF) != D3DFMT_LIN_A8R8G8B8 && (s->Format >> 8 & 0xFF) != D3DFMT_LIN_X8R8G8B8) {
 		rest(&canvas);
 		rest(&slip);
+		rest(&side);
 		return;
 	}
+	bladeShow(s);
 	x = (WIDTH - BF_NOTE_W) / 2;
 	y = host && !screen.open && !bf_score.page ? 112 : 34;
 	if (bf_noteShows() && ready(&slip, BF_NOTE_H)) {
@@ -871,7 +905,7 @@ void __cdecl bf_picture(void)
 	} else if (!bf_noteShows())
 		rest(&slip);
 	held = !bf_score.page && listShows();
-	if (!(screen.open || host || bf_score.page || held)) {
+	if (screen.open == UPDATE || !(screen.open || host || bf_score.page || held)) {
 		rest(&canvas);
 		return;
 	}
@@ -911,8 +945,6 @@ void __cdecl bf_picture(void)
 			drawCode();
 		else if (screen.open == SERVER)
 			drawServer();
-		else if (screen.open == UPDATE)
-			bf_updateDraw();
 		else if (screen.open >= FRIENDS)
 			bf_friendsDraw();
 		else if (screen.open)

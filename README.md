@@ -12,15 +12,15 @@ brute force, the og xbox one, w **online play**. campaign co-op n deathmatch ove
 - **messages**: write to a friend right in the menus, type it urself or pick a ready one. game nights from the site show up in there too
 - hold **back** while playin to see whos on, kills n the ping
 - the regular system link still works, both boxes need dx tho
-- **says so when theres a new build**. press Y, proteus gets it n starts the game again
+- **says so when theres a new build**. a blade slides in, hit update now n nomad gets it n starts the game again
 
 ## just wanna play
 
-get [proteus](https://github.com/JizzyRivers/proteus) on ur xbox, 0.9 has it in it. it makes the dx version from ur own copy, us version, unpacked or a `.cci` / `.iso`. ur own xbe is kept, switch back whenever
+get [nomad](https://github.com/JizzyRivers/proteus) on ur xbox, 0.9 has it in it. it makes the dx version from ur own copy, us version, unpacked or a `.cci` / `.iso`. ur own xbe is kept, switch back whenever
 
 u need a modded xbox thats plugged into ur router. 64 MB is enough. both of u need the same build
 
-friends need an account: link ur xbox in proteus once (white button). u dont need one to play
+friends need an account: link ur xbox in nomad once (white button). u dont need one to play
 
 ## what works, what aint proven
 
@@ -31,6 +31,7 @@ friends need an account: link ur xbox in proteus once (white button). u dont nee
 - missions after the first two: nobody played em thru online yet
 - messages went back n forth between two xemus fine, game nights n real xboxes: not tested yet
 - build 4 says wats wrong when the server or the internet is gone. xemu only so far
+- build 5 has ur friends avatars, frames n name colors. that part ran on a real xbox, the update blade n an online mission only in xemu
 - squad deathmatch connects n runs in sync, but only got tested w players that dont shoot
 - the player list on **back** only ran in xemu so far
 - 2 xboxes per room for now, not 4
